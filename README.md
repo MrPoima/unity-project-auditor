@@ -4,17 +4,44 @@ Independent, editor-only source asset inspector for Unity 6.3 LTS (6000.3).
 No network calls, telemetry, paid dependencies, deletion, or automatic fixes.
 This project is independent of Unity Technologies.
 
-## Download and install
+## Installation
 
-Download [UnityProjectAuditor-0.1.1.tgz](https://github.com/MrPoima/unity-project-auditor/releases/download/v0.1.1/UnityProjectAuditor-0.1.1.tgz) from the [v0.1.1 release](https://github.com/MrPoima/unity-project-auditor/releases/tag/v0.1.1).
+### Requirements
 
-1. Keep this repository **outside** your game's Assets folder.
+- Unity 6.3 LTS (6000.3). The package was compiled and manually smoke-tested
+  with Unity 6000.3.29f1.
+- An existing Unity project or a new test project. The tool runs in the Editor
+  and does not require any paid assets or external services.
+
+### Option 1 — Install the release package (recommended)
+
+1. Open the [v0.1.1 release page](https://github.com/MrPoima/unity-project-auditor/releases/tag/v0.1.1).
+2. Download [UnityProjectAuditor-0.1.1.tgz](https://github.com/MrPoima/unity-project-auditor/releases/download/v0.1.1/UnityProjectAuditor-0.1.1.tgz)
+   from the release assets. Keep the archive intact and outside your project's
+   Assets folder.
+3. Open your project in Unity and select **Window > Package Management >
+   Package Manager**.
+4. Click the **+** button and choose **Install package from tarball...**.
+5. Select the downloaded .tgz file. Wait for package import and compilation.
+   The package is unsigned, so Unity may display a Missing Signature warning.
+   Only install archives obtained from a source you trust.
+6. Close Package Manager and open **Tools > Unity Project Auditor**. Confirm that
+   the window header shows version 0.1.1.
+
+### Option 2 — Install from the source repository
+
+1. Clone the tagged version into a directory outside your project's Assets
+   folder, or download and extract the source archive for v0.1.1.
+
+   ```sh
+   git clone --branch v0.1.1 https://github.com/MrPoima/unity-project-auditor.git
+   ```
+
 2. Open **Window > Package Management > Package Manager** in Unity.
-3. From the **+** menu choose **Install package from disk** and select this repository's
-   `package.json`. Keep the folder in place while it is referenced. Alternatively,
-   choose **Install package from tarball** and select the packaged .tgz file.
-4. Open **Tools > Unity Project Auditor**. Save pending edits, leave Play Mode and
-   click **Scan Assets**. Avoid changing files during the scan.
+3. Click **+ > Install package from disk...** and select the package.json at the
+   root of the extracted or cloned repository.
+4. Wait for compilation, then open **Tools > Unity Project Auditor**. Keep the
+   source folder in place while the project references it.
 
 ## Upgrade from 0.1.0
 
@@ -22,6 +49,30 @@ If installed from a tarball, select the new archive in Package Manager. If the
 old version stays selected, remove the existing package in Package Manager
 and install the new tarball. For a local folder dependency, update the folder
 in place and let Unity recompile. Check for **0.1.1** in the window header.
+
+## Quick start and example workflow
+
+1. Save pending project changes and leave Play Mode. Open **Tools > Unity
+   Project Auditor**.
+2. Click **Scan Assets** and wait for the progress indicator to finish.
+   Avoid changing assets during the scan. Use **Cancel** to stop a scan.
+3. Check the summary cards for total source size, duplicate groups, theoretical
+   duplicate storage savings and missing entries.
+4. Select **Duplicates**. Choose a group member to see its full path, SHA-256
+   digest and group details. Selecting a file locates it in the Project window.
+5. Inspect **Components**, **References**, **Review**, **Unused?** and
+   **Skipped / errors**. Review every finding before changing any assets.
+6. Click **JSON** or **CSV**, choose a save location outside Assets, and save
+   the full report. Searching or filtering the window does not restrict exports.
+
+For example, create a small disposable Unity project, import a PNG, duplicate
+it in the Project window with Ctrl+D, and run a scan. Both files should appear
+in the same duplicate group if their contents are identical. In the actual
+manual test, two PNG files were each 24,069 bytes and shared the same SHA-256.
+Keeping one copy would theoretically save 24,069 source bytes (23.5 KB as
+displayed in the Editor). This estimate excludes import settings and usage
+constraints. The auditor never deletes files. Verify references, GUIDs and
+import settings before consolidating duplicates yourself.
 
 ## Review
 
@@ -86,11 +137,28 @@ The inventory and JSON export use memory proportional to report size.
   no failures. This was not a Unity Test Runner run.
 - A separate regression check using the installed URP project template passed.
 - A manual Editor smoke test on Unity 6000.3.29f1 confirmed the updated window
-  and scanning: 15 files, one duplicate group, zero reported scan errors.
-  This small project does not establish performance or correctness on large projects.
+  and completed scan. The results are listed below.
+- This small project does not establish performance or correctness on large projects.
 - Two Editor integration tests, JsonRoundTrip and ScanCompletesInEmptyFixture,
   remain unrun. The automated Editor launch could not initialize licensing.
   No automated Editor test pass is claimed.
+
+### Observed manual scan results
+
+The following values were recorded from the completed v0.1.1 scan of a small
+Unity test project. Sizes use the units and rounding shown in the Editor.
+
+| Metric | Observed value |
+| --- | ---: |
+| Files scanned | 15 |
+| Total source size | 187.1 KB |
+| Duplicate groups | 1 |
+| Theoretical duplicate source savings | 23.5 KB |
+| Reported scan errors | 0 |
+
+Zero reported scan errors means that the scan reported no file or scan failures
+in this run. It does not guarantee that the project has no missing references
+or other issues, and does not replace the two pending Editor integration tests.
 
 ## Run tests
 
