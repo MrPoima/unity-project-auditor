@@ -4,7 +4,9 @@ Independent, editor-only source asset inspector for Unity 6.3 LTS (6000.3).
 No network calls, telemetry, paid dependencies, deletion, or automatic fixes.
 This project is independent of Unity Technologies.
 
-## Install
+## Download and install
+
+Download [UnityProjectAuditor-0.1.1.tgz](https://github.com/MrPoima/unity-project-auditor/releases/download/v0.1.1/UnityProjectAuditor-0.1.1.tgz) from the [v0.1.1 release](https://github.com/MrPoima/unity-project-auditor/releases/tag/v0.1.1).
 
 1. Keep this repository **outside** your game's Assets folder.
 2. Open **Window > Package Management > Package Manager** in Unity.
@@ -76,6 +78,19 @@ a removed sub-asset in an existing external file or a missing class in an existi
 script. Custom serialized text can resemble references. Large YAML files and
 individual Unity API calls run synchronously and may delay progress or cancellation.
 The inventory and JSON export use memory proportional to report size.
+
+## Validation for v0.1.1
+
+- Compiled against the installed Unity 6000.3.29f1 assemblies.
+- 14 automated test methods passed when invoked through Mono outside the Editor;
+  no failures. This was not a Unity Test Runner run.
+- A separate regression check using the installed URP project template passed.
+- A manual Editor smoke test on Unity 6000.3.29f1 confirmed the updated window
+  and scanning: 15 files, one duplicate group, zero reported scan errors.
+  This small project does not establish performance or correctness on large projects.
+- Two Editor integration tests, JsonRoundTrip and ScanCompletesInEmptyFixture,
+  remain unrun. The automated Editor launch could not initialize licensing.
+  No automated Editor test pass is claimed.
 
 ## Run tests
 
