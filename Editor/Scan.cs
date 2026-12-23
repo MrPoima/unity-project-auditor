@@ -96,7 +96,7 @@ namespace Indie.Audit
                 a.candidate = report.dependenciesComplete && a.errors.Count == 0 && Checks.Candidate(a.path, used);
                 yield return null;
             }
-            Checks.Group(assets);
+            report.Summarize();
             assets.Sort((a,b) => b.bytes.CompareTo(a.bytes));
             report.complete = true;
             progress = 1;

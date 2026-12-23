@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -16,12 +17,27 @@ namespace Indie.Audit
 
         public static void Group(List<Entry> entries)
         {
-            var first = new Dictionary<string, Entry>();
+            int number = 0;
             foreach (var e in entries)
             {
-                if (e.sha256.Length == 0) continue;
-                if (first.TryGetValue(e.sha256, out var other)) e.duplicate = other.duplicate = true;
-                else first.Add(e.sha256, e);
+                e.duplicate = false;
+                e.group = e.groupSize = 0;
+                e.extraBytes = 0;
+            }
+            var groups = entries.Where(e => e.sha256.Length > 0)
+                .GroupBy(e => e.sha256).Where(g => g.Count() > 1)
+                .OrderByDescending(g => g.First().bytes * (g.Count() - 1))
+                .ThenBy(g => g.Key, StringComparer.Ordinal);
+            foreach (var group in groups)
+            {
+                number++;
+                foreach (var e in group)
+                {
+                    e.duplicate = true;
+                    e.group = number;
+                    e.groupSize = group.Count();
+                    e.extraBytes = e.bytes * (e.groupSize - 1);
+                }
             }
         }
 
@@ -53,6 +69,22 @@ namespace Indie.Audit
             }
             var ids = new HashSet<string>();
             var local = new List<(string id, string label, bool component)>();
+            // Hidden standalone .asset objects may be optional or stale template data.
+            // Keep their identities and incoming references visible without treating
+            // them as missing GameObject components.
+            var hiddenScripts = new List<(string id, string label, string name)>();
+            var incoming = new HashSet<string>();
+            bool asset = string.Equals(Path.GetExtension(entry.path), ".asset", StringComparison.OrdinalIgnoreCase);
+            bool mono = false, hidden = false, standalone = false, componentList = false;
+            string owner = "", name = "", pending = null;
+            void FinishObject()
+            {
+                if (pending == null) return;
+                if (asset && mono && hidden && standalone) hiddenScripts.Add((owner, pending, name));
+                else entry.missingScripts.Add(pending);
+                pending = null;
+            }
+
             int number = 1;
             string line;
             while ((line = reader.ReadLine()) != null)
@@ -61,8 +93,22 @@ namespace Indie.Audit
                 if (line.StartsWith("---", StringComparison.Ordinal))
                 {
                     var header = Header.Match(line);
-                    if (header.Success) ids.Add(header.Groups[1].Value);
+                    FinishObject();
+                    owner = header.Groups[1].Value;
+                    if (header.Success) ids.Add(owner);
+                    mono = line.StartsWith("--- !u!114 ", StringComparison.Ordinal);
+                    hidden = standalone = componentList = false;
+                    name = "";
                     continue;
+                }
+                if (line == "  m_Component:") { componentList = true; continue; }
+                if (!line.StartsWith("  - ", StringComparison.Ordinal)) componentList = false;
+                if (mono && asset)
+                {
+                    if (line.StartsWith("  m_ObjectHideFlags: ", StringComparison.Ordinal))
+                        hidden = int.TryParse(line.Substring(line.IndexOf(':') + 1), out var flags) && (flags & 1) != 0;
+                    if (line.StartsWith("  m_Name: ", StringComparison.Ordinal)) name = line.Substring(10).Trim();
+                    if (line == "  m_GameObject: {fileID: 0}") standalone = true;
                 }
                 int start = line.IndexOf("{fileID:", StringComparison.Ordinal);
                 if (start < 0) continue;
@@ -73,14 +119,28 @@ namespace Indie.Audit
                 string key = field.Success ? field.Groups[1].Value : "item";
                 string id = match.Groups[1].Value, guid = match.Groups[2].Value;
                 string label = $"L{number} {key} ({id})";
-                bool component = key == "m_Script" || key == "component";
-                if (id == "0")
+                bool script = key == "m_Script";
+                bool component = script || (componentList && key == "component");
+                if (id != "0" && guid.Length == 0)
                 {
-                    if (component) entry.missingScripts.Add(label);
+                    if (id != owner) incoming.Add(id);
+                    local.Add((id,label,component));
+                    continue;
                 }
-                else if (guid.Length == 0) local.Add((id,label,component));
-                else if (!guid.StartsWith("0000000000000000", StringComparison.Ordinal) && !resolves(guid))
-                    (component ? entry.missingScripts : entry.missingReferences).Add(label + " GUID " + guid);
+                if (id == "0" && !component) continue;
+                if (id != "0")
+                {
+                    if (guid.StartsWith("0000000000000000", StringComparison.Ordinal) || resolves(guid)) continue;
+                    label += " GUID " + guid;
+                }
+                if (script && mono) pending = label;
+                else (component ? entry.missingScripts : entry.missingReferences).Add(label);
+            }
+            FinishObject();
+            foreach (var item in hiddenScripts)
+            {
+                string message = $"Object {item.name} [fileID {item.id}] {item.label}";
+                (incoming.Contains(item.id) ? entry.linkedScripts : entry.unlinkedScripts).Add(message);
             }
             foreach (var link in local)
                 if (!ids.Contains(link.id))

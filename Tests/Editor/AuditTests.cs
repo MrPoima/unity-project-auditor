@@ -42,7 +42,7 @@ namespace Indie.Audit.Tests
         [Test] public void OrphanedComponentAndLocalId()
         {
             var file = new Entry();
-            Checks.Inspect(new StringReader("%YAML 1.1\n  - component: {fileID: 25}\n  m_Script: {fileID: 0}\n  - {fileID: 86}"), file, _ => true);
+            Checks.Inspect(new StringReader("%YAML 1.1\n  m_Component:\n  - component: {fileID: 25}\n  m_Script: {fileID: 0}\n  - {fileID: 86}"), file, _ => true);
             Assert.AreEqual(2, file.missingScripts.Count);
             Assert.AreEqual(1, file.missingReferences.Count);
         }
@@ -81,6 +81,74 @@ namespace Indie.Audit.Tests
                 StringAssert.StartsWith("Path,Bytes", File.ReadAllText(path));
             }
             finally { File.Delete(path); }
+        }
+
+        [Test] public void DuplicateSavingsAreCountedOncePerGroup()
+        {
+            var report = new Report();
+            foreach (var s in new[]{"abc","abc","abc","xy","xy","a"})
+                report.assets.Add(new Entry{path=s, bytes=s.Length, sha256=Hash(s)});
+            report.Summarize();
+            report.Summarize();
+            Assert.AreEqual(2, report.duplicateGroups);
+            Assert.AreEqual(5, report.duplicateFiles);
+            Assert.AreEqual(8, report.potentialSavingsBytes);
+            Assert.AreEqual(6, report.assets[0].extraBytes);
+            Assert.AreEqual(0, report.assets[5].group);
+        }
+
+        [Test] public void HiddenProfileScriptsStayVisibleAndSeparate()
+        {
+            string ObjectYaml(int id) => $"--- !u!114 &{id}\nMonoBehaviour:\n  m_ObjectHideFlags: 3\n  m_GameObject: {{fileID: 0}}\n  m_Script: {{fileID: 0}}\n  m_Name: Effect{id}\n";
+            var e = new Entry{path="Assets/Settings/Profile.asset"};
+            var yaml = "%YAML 1.1\n" + ObjectYaml(7) + ObjectYaml(9)
+                + "--- !u!114 &13\nMonoBehaviour:\n  components:\n  - {fileID: 7}\n";
+            Checks.Inspect(new StringReader(yaml), e, _ => false);
+            Assert.IsEmpty(e.missingScripts);
+            StringAssert.Contains("Effect7", e.linkedScripts[0]);
+            StringAssert.Contains("Effect9", e.unlinkedScripts[0]);
+            var report = new Report();
+            report.assets.Add(e);
+            report.Summarize();
+            Assert.AreEqual(1, report.linkedHidden);
+            Assert.AreEqual(1, report.unlinkedHidden);
+            var csv = new StringWriter();
+            report.WriteCsv(csv);
+            StringAssert.Contains("Effect7", csv.ToString());
+            StringAssert.Contains("Effect9", csv.ToString());
+        }
+
+        [Test] public void MissingRootScriptRemainsActionable()
+        {
+            var e = new Entry{path="Assets/DefaultVolumeProfile.asset"};
+            Checks.Inspect(new StringReader("%YAML 1.1\n--- !u!114 &99\nMonoBehaviour:\n  m_GameObject: {fileID: 0}\n  m_Script: {fileID: 0}"), e, _ => true);
+            Assert.AreEqual(1, e.missingScripts.Count);
+            Assert.IsFalse(e.NeedsReview);
+        }
+
+        [Test] public void BrokenPrefabOnDisk()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".prefab");
+            try
+            {
+                File.WriteAllText(path, "%YAML 1.1\n--- !u!1 &1\nGameObject:\n  m_Component:\n  - component: {fileID: 2}\n  - component: {fileID: 3}\n"
+                    + "--- !u!114 &2\nMonoBehaviour:\n  m_GameObject: {fileID: 1}\n  m_Script: {fileID: 11500000, guid: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, type: 3}\n"
+                    + "  target: {fileID: 404}\n  sprite: {fileID: 12, guid: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, type: 3}\n  component: {fileID: 0}\n");
+                var e = new Entry{path=path};
+                using (var input = File.OpenText(path)) Checks.Inspect(input, e, _ => false);
+                Assert.AreEqual(2, e.missingScripts.Count);
+                Assert.AreEqual(2, e.missingReferences.Count);
+                Assert.IsFalse(e.NeedsReview);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Test] public void PackageGuidCanResolveNormally()
+        {
+            var e = new Entry{path="Assets/Test.asset"};
+            Checks.Inspect(new StringReader("%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, type: 3}"), e, _ => true);
+            Assert.IsEmpty(e.missingScripts);
+            Assert.IsFalse(e.NeedsReview);
         }
 
         [Test, Category("RequiresEditor")] public void JsonRoundTrip()
