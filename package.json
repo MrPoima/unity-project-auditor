@@ -1,0 +1,9 @@
+{
+  "name": "dev.indie.unity-project-auditor",
+  "displayName": "Unity Project Auditor (Independent)",
+  "version": "0.1.0",
+  "unity": "6000.3",
+  "description": "Read-only source asset audits with local CSV and JSON reports.",
+  "license": "MIT",
+  "dependencies": { "com.unity.modules.uielements": "1.0.0", "com.unity.modules.jsonserialize": "1.0.0" }
+}

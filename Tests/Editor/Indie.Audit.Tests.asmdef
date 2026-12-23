@@ -1,0 +1,6 @@
+{
+  "name":"Indie.Audit.Tests",
+  "references":["Indie.Audit"],
+  "includePlatforms":["Editor"],
+  "optionalUnityReferences":["TestAssemblies"]
+}
